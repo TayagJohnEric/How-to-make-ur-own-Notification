@@ -1,0 +1,169 @@
+<!-- Notification Component -->
+<div class="relative">
+    <!-- Notification Button -->
+    <button id="notification-button" type="button"
+        class="p-2 rounded-full border-2 border-gray-200 bg-white hover:bg-gray-50 shadow-sm transition-colors focus:outline-none focus:ring-2 focus:ring-green-200 relative">
+        <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none"
+            stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"
+            class="h-6 w-6 text-gray-500 hover:text-gray-600">
+            <path d="M10.268 21a2 2 0 0 0 3.464 0" />
+            <path d="M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326" />
+        </svg>
+        <!-- Badge -->
+        <span id="notification-count"
+            class="absolute -top-2 -right-2 bg-red-500 text-white text-xs rounded-full h-5 w-5 flex items-center justify-center font-medium {{ $unreadCount ? '' : 'hidden' }}">
+            {{ $unreadCount }}
+        </span>
+    </button>
+
+    <!-- Notification Dropdown -->
+    <div id="notification-dropdown"
+        class="hidden absolute right-0 mt-2 w-80 max-w-[90vw] bg-white rounded-lg shadow-lg border border-gray-200 z-50 transform scale-95 opacity-0 transition-all duration-200 origin-top-right">
+        <div class="flex justify-between items-center p-4 border-b border-gray-200 rounded-t-lg">
+            <h3 class="text-lg font-semibold text-gray-800">Notifications</h3>
+            <div class="flex items-center space-x-2">
+                <button id="mark-all-read" class="text-sm text-green-600 hover:text-green-700 font-medium">
+                    Mark all as read
+                </button>
+                <button id="close-notification-dropdown" type="button" class="text-gray-500 hover:text-gray-700">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" fill="none" viewBox="0 0 24 24"
+                        stroke="currentColor">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                            d="M6 18L18 6M6 6l12 12" />
+                    </svg>
+                </button>
+            </div>
+        </div>
+        <div id="notification-list" class="max-h-64 overflow-y-auto">
+            @forelse ($notifications as $notification)
+                <div class="p-4 border-b border-gray-100 hover:bg-gray-50 flex justify-between items-start cursor-pointer notification-item"
+                    data-id="{{ $notification->id }}">
+                    <div class="flex items-start space-x-3">
+                        <div
+                            class="w-2 h-2 {{ $notification->read_at ? 'bg-gray-400' : 'bg-blue-500' }} rounded-full mt-2 flex-shrink-0">
+                        </div>
+                        <div class="flex-1">
+                            <p class="text-sm font-medium text-gray-800">{{ $notification->title ?? 'New Comment' }}</p>
+                            <p class="text-sm text-gray-600">{{ $notification->message['body'] ?? 'You have a new comment on your post' }}</p>
+                            <p class="text-xs text-gray-400 mt-1">{{ $notification->created_at->diffForHumans() }}</p>
+                        </div>
+                    </div>
+                </div>
+            @empty
+                <p class="p-4 text-gray-500 text-sm">No new notifications</p>
+            @endforelse
+        </div>
+        <div class="p-3 border-t border-gray-200">
+            <a href="#" class="w-full text-center text-sm text-green-600 hover:text-green-700 font-medium block">
+                View All Notifications
+            </a>
+        </div>
+    </div>
+</div>
+
+<script>
+    const button = document.getElementById('notification-button');
+    const dropdown = document.getElementById('notification-dropdown');
+    const closeBtn = document.getElementById('close-notification-dropdown');
+    const markAllBtn = document.getElementById('mark-all-read');
+    const countBadge = document.getElementById('notification-count');
+
+    // Function to refresh notification count
+    function refreshNotificationCount() {
+        fetch('/notifications/unread-count')
+            .then(res => res.json())
+            .then(data => {
+                const unreadCount = data.unread_count;
+                if (unreadCount > 0) {
+                    countBadge.textContent = unreadCount;
+                    countBadge.classList.remove('hidden');
+                } else {
+                    countBadge.classList.add('hidden');
+                }
+            })
+            .catch(error => {
+                console.error('Error refreshing notification count:', error);
+            });
+    }
+
+    button.addEventListener('click', () => {
+        dropdown.classList.toggle('hidden');
+        dropdown.classList.toggle('scale-100');
+        dropdown.classList.toggle('opacity-100');
+    });
+
+    closeBtn.addEventListener('click', () => {
+        dropdown.classList.add('hidden', 'scale-95', 'opacity-0');
+        dropdown.classList.remove('scale-100', 'opacity-100');
+    });
+
+    document.addEventListener('click', function (event) {
+        if (!dropdown.contains(event.target) && !button.contains(event.target)) {
+            dropdown.classList.add('hidden', 'scale-95', 'opacity-0');
+            dropdown.classList.remove('scale-100', 'opacity-100');
+        }
+    });
+
+    // Mark single notification as read
+    document.querySelectorAll('.notification-item').forEach(item => {
+        item.addEventListener('click', () => {
+            const id = item.dataset.id;
+            const dot = item.querySelector('div.w-2');
+            
+            // Add loading state
+            dot.classList.add('animate-pulse');
+            
+            fetch(`/notifications/${id}/read`, { 
+                method: 'PATCH', 
+                headers: {
+                    'X-CSRF-TOKEN': '{{ csrf_token() }}',
+                    'Content-Type': 'application/json'
+                }
+            })
+            .then(res => res.json())
+            .then(() => {
+                dot.classList.remove('animate-pulse');
+                dot.classList.replace('bg-blue-500', 'bg-gray-400');
+                // Refresh the count to ensure accuracy
+                refreshNotificationCount();
+            })
+            .catch(error => {
+                dot.classList.remove('animate-pulse');
+                console.error('Error marking notification as read:', error);
+            });
+        });
+    });
+
+    // Mark all notifications as read
+    markAllBtn.addEventListener('click', () => {
+        // Add loading state
+        markAllBtn.disabled = true;
+        markAllBtn.textContent = 'Processing...';
+        
+        fetch('/notifications/mark-all-as-read', { 
+            method: 'PATCH', 
+            headers: {
+                'X-CSRF-TOKEN': '{{ csrf_token() }}',
+                'Content-Type': 'application/json'
+            }
+        })
+        .then(res => res.json())
+        .then(() => {
+            document.querySelectorAll('.notification-item div.w-2').forEach(dot => {
+                dot.classList.replace('bg-blue-500', 'bg-gray-400');
+            });
+            countBadge.classList.add('hidden');
+            
+            // Reset button state
+            markAllBtn.disabled = false;
+            markAllBtn.textContent = 'Mark all as read';
+        })
+        .catch(error => {
+            console.error('Error marking all notifications as read:', error);
+            
+            // Reset button state on error
+            markAllBtn.disabled = false;
+            markAllBtn.textContent = 'Mark all as read';
+        });
+    });
+</script>
